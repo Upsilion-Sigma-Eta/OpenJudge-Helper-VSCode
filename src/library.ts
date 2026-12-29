@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { validComparison } from './compare';
-import { createProblem, example, Problem, problemList, ProblemStore, validName } from './problems';
+import { createProblem, example, Example, Problem, problemList, ProblemStore, validName } from './problems';
 import { Result } from './judge';
 
 export interface Selection { current?:string; selected:Record<string,string> }
@@ -12,6 +12,7 @@ export class Library {
   dirty=false;
   error='';
   selection:Selection={selected:{}};
+  private history=new Map<string,{cases:Example[];selected:string}[]>();
   constructor(readonly store:ProblemStore) {}
   get current(){return this.problems.get(this.selection.current??'');}
   get selected(){
@@ -19,6 +20,29 @@ export class Library {
     return p?.cases.find(c=>c.id===this.selection.selected[p.id])??p?.cases[0];
   }
   get list(){return problemList(this.problems.values());}
+  get canUndo(){return !!this.history.get(this.current?.id??'')?.length;}
+  private replace(p:Problem,cases:Example[],selected:string) {
+    const stack=this.history.get(p.id)??[];
+    stack.push({cases:p.cases,selected:this.selected?.id??''});
+    if(stack.length>20) stack.shift();
+    this.history.set(p.id,stack);
+    const remaining=new Set(cases.map(c=>c.id));
+    for(const c of p.cases) if(!remaining.has(c.id)) this.results.delete(c.id);
+    p.cases=cases;
+    this.selection.selected[p.id]=selected;
+    this.dirty=true;
+  }
+  importCases(items:Example[],mode:'new'|'append'|'replace',title:string) {
+    if(!items.length) throw Error('가져올 예제를 선택하세요.');
+    const copies=items.map(c=>({...c,id:randomUUID()}));
+    if(mode==='new') this.create(title);
+    const p=this.current;
+    if(!p) throw Error('대상 문제를 선택하세요.');
+    if(mode==='new') {
+      p.cases=copies;
+      this.selection.selected[p.id]=copies[0]!.id;
+    } else this.replace(p,mode==='append'?[...p.cases,...copies]:copies,copies[0]!.id);
+  }
 
   async load(discard=false) {
     if(this.dirty && !discard) await this.save();
@@ -27,6 +51,7 @@ export class Library {
     this.problems=new Map(problems.map(p=>[p.id,p]));
     for(const p of previous.values()) {
       if(this.problems.get(p.id)?.revision!==p.revision || discard) {
+        this.history.delete(p.id);
         for(const c of p.cases) this.results.delete(c.id);
       }
     }
@@ -85,6 +110,7 @@ export class Library {
       case 'add':
       case 'duplicate': {
         if(message.action==='duplicate' && !c) return false;
+        this.history.delete(p.id);
         const added=c && message.action==='duplicate'
           ? {...c,id:randomUUID(),name:c.name.slice(0,495)+' 복제'} : example(p.cases.length+1);
         p.cases.push(added);
@@ -95,13 +121,24 @@ export class Library {
         if(!c || !validName(value)) return false;
         c.name=value.trim();
         break;
-      case 'removeCase': {
-        if(!c) return false;
-        const index=p.cases.indexOf(c);
-        const active=this.selected===c;
-        p.cases.splice(index,1);
-        this.results.delete(c.id);
-        if(active) this.selection.selected[p.id]=(p.cases[index]??p.cases[index-1])?.id??'';
+      case 'removeCase':
+      case 'removeCases': {
+        const ids=new Set(message.action==='removeCase'?[c?.id]:Array.isArray(message.ids)?message.ids:[]);
+        const kept=p.cases.filter(item=>!ids.has(item.id));
+        if(kept.length===p.cases.length) return false;
+        const active=this.selected;
+        const next=active && !ids.has(active.id)?active:kept[p.cases.findIndex(item=>ids.has(item.id))]??kept.at(-1);
+        this.replace(p,kept,next?.id??'');
+        break;
+      }
+      case 'undoCases': {
+        const previous=this.history.get(p.id)?.pop();
+        if(!previous) return false;
+        const oldIds=new Set(previous.cases.map(item=>item.id));
+        for(const item of p.cases) if(!oldIds.has(item.id)) this.results.delete(item.id);
+        const current=new Map(p.cases.map(item=>[item.id,item]));
+        p.cases=previous.cases.map(item=>current.get(item.id)??item);
+        this.selection.selected[p.id]=previous.selected;
         break;
       }
       case 'edit':
@@ -123,6 +160,7 @@ export class Library {
       try {
         if(!p || p.revision!==target.revision || (this.dirty && p===this.current)) throw Error('변경된 문제입니다.');
         await this.store.remove(target);
+        this.history.delete(target.id);
         this.problems.delete(target.id);
         for(const c of p.cases) this.results.delete(c.id);
         delete this.selection.selected[target.id];

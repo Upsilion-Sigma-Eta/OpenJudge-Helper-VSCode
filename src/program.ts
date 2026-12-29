@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import { Language, languages } from './catalog';
 import { execute, toolchain } from './tools';
 import { capture } from './process';
+import { nativeInput, pythonInput, javaInput, csharpInput } from './debugInput';
 
 export class CompileError extends Error {}
 
@@ -15,8 +16,10 @@ export interface Program {
 }
 
 export async function build(lang: Language, source: string, work: string,
-  folder: string, signal?: AbortSignal, compileMs?: number): Promise<Program> {
+  folder: string, signal?: AbortSignal, compileMs?: number, debugInput?:string): Promise<Program> {
   const { exe, env } = toolchain(languages[lang].bundle, folder);
+  const release=compileMs && !debugInput;
+  if(debugInput) env.OPENJUDGE_STDIN=debugInput;
   const cwd = path.dirname(source);
   const compile = async (tool: string, args: string[]) => {
     if(!compileMs || !signal) return execute(exe(tool), args, work, env, signal);
@@ -35,14 +38,15 @@ export async function build(lang: Language, source: string, work: string,
     case 'cpp': {
       const file = path.join(work, 'solution.exe');
       const c = lang === 'c';
-      const flags = [c ? '-std=c17' : '-std=c++17', ...(compileMs?['-O2']:['-g','-O0'])];
+      const flags = [c ? '-std=c17' : '-std=c++17', ...(release?['-O2']:['-g','-O0'])];
       if (/\s/.test(folder)) {
         // WinLibs 16.2 splits the path returned by if-exists(default-manifest.o%s).
         // Both end files are present in this pinned distribution.
         await fs.writeFile(path.join(work, 'portable.specs'), '*endfile:\ndefault-manifest.o%s crtend.o%s\n\n');
         flags.push('-specs=portable.specs');
       }
-      await compile(c ? 'gcc' : 'g++', [...flags, source, '-o', file]);
+      const input=debugInput?[await nativeInput(work,c)]:[];
+      await compile(c ? 'gcc' : 'g++', [...flags, ...input, source, '-o', file]);
       return { file, args:[], env, cwd, debug: {
         type:'cppdbg', program:file, MIMode:'gdb', miDebuggerPath:exe('gdb'),
         externalConsole:false, environment:Object.entries(env).map(([name,value]) => ({name,value}))
@@ -54,13 +58,15 @@ export async function build(lang: Language, source: string, work: string,
       await compile('python', ['-I','-B','-c',
         'import sys, tokenize; p=sys.argv[1]; compile(tokenize.open(p).read(), p, "exec")', source]);
       return { file, args:['-B','-X','utf8',source], cwd, env, debug: {
-        ...terminal, type:'debugpy', program:source, python:file, pythonArgs:['-B','-X','utf8'],
+        ...terminal, type:'debugpy', program:debugInput?await pythonInput(work):source,
+        args:debugInput?[source]:[], python:file, pythonArgs:['-B','-X','utf8'],
         debugAdapterPython:file, debugLauncherPython:file
       }};
     }
     case 'csharp': {
       const file = exe('dotnet');
       const dll = path.join(work, 'bin', 'Solution.dll');
+      if(debugInput) await csharpInput(work);
       await fs.copyFile(source, path.join(work, path.basename(source)));
       await fs.writeFile(path.join(work, 'Solution.csproj'),
         '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>' +
@@ -71,7 +77,7 @@ export async function build(lang: Language, source: string, work: string,
       await fs.writeFile(path.join(work, 'NuGet.Config'),
         '<configuration><packageSources><clear /></packageSources></configuration>');
       await compile('dotnet', ['build', 'Solution.csproj', '--disable-build-servers',
-        '--configfile','NuGet.Config','-c',compileMs?'Release':'Debug','-o','bin','--nologo']);
+        '--configfile','NuGet.Config','-c',release?'Release':'Debug','-o','bin','--nologo']);
       return { file, args:[dll], cwd, env, debug: {
         ...terminal, type:'coreclr', program:file, args:[dll], sourceFileMap:{[work]:cwd}
       }};
@@ -84,10 +90,11 @@ export async function build(lang: Language, source: string, work: string,
       const mainClass = prefix ? prefix + '.' + name : name;
       const copy = path.join(work, name + '.java');
       await fs.copyFile(source, copy);
-      await compile('javac', ['-encoding','UTF-8','-g','-proc:none','-d',work,copy]);
+      const input=debugInput?await javaInput(work,name,prefix):undefined;
+      await compile('javac', ['-encoding','UTF-8','-g','-proc:none','-d',work,copy,...(input?[input.file]:[])]);
       const file = exe('java');
       return { file, args:['-cp',work,mainClass], cwd, env, debug: {
-        ...terminal, type:'java', javaExec:file, mainClass, classPaths:[work], sourcePaths:[cwd,work]
+        ...terminal, type:'java', javaExec:file, mainClass:input?.mainClass??mainClass, classPaths:[work], sourcePaths:[cwd,work]
       }};
     }
   }

@@ -62,6 +62,15 @@ button.danger,.warn,.bad,#stderr,#diagnostics { color:var(--bad); }
 #open { color:inherit; }
 #open.missing { color:var(--link); }
 #run,#progress { margin:10px 0; }
+#run .pair + .pair { margin-top:5px; }
+label.case:hover,.sample:hover { background:var(--vscode-list-hoverBackground); }
+#importModal, #previewArea { display:grid;gap:9px; }
+#importModal:not([open]) { display:none; }
+#importModal .row { margin-top:0; }
+#samples { max-height:28vh;overflow:auto; }
+.sample { display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px;padding:6px 3px;border-top:1px solid var(--line); }
+.sample input { align-self:start;margin-top:3px; }
+.sample code { display:block;white-space:pre-wrap;max-height:8em;overflow:auto;color:var(--hint); }
 .section,#manager,footer { border-top:1px solid var(--line);padding-top:6px;margin-top:9px; }
 #cases { max-height:28vh; overflow:auto; margin:0 -4px; }
 .case { display:flex;width:100%;color:inherit;border:1px solid transparent;border-radius:0;
@@ -104,5 +113,5 @@ dialog .row { margin:14px 0 0; }
 #description { white-space:pre-line; }
 #targets:empty,#description:empty {display:none;}
 #name { margin-top:10px; }
-@media(max-width:238px) { .brand {display:none;} header.row {justify-content:space-between;} .row,.pair {gap:5px;} .case small {display:none;} }
+@media(max-width:320px) { .brand {display:none;} header.row {justify-content:space-between;} .row,.pair {gap:5px;} .case small {display:none;} }
 @media(forced-colors:active) { button,textarea,input,select {border-color:ButtonText;} }

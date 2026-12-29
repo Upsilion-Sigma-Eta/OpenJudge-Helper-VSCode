@@ -1,8 +1,8 @@
 {
   "name": "openjudge-helper",
   "displayName": "OpenJudge Helper",
-  "description": "풀이 파일을 문제별 예제로 테스트하고 출력을 비교합니다. C, C++, C#, Python, Java용 Portable 도구와 디버거를 지원합니다.",
-  "version": "0.2.0",
+  "description": "백준 예제 가져오기, 문제별 출력 비교와 예제 디버깅을 지원합니다. C, C++, C#, Python, Java용 Portable 도구를 제공합니다.",
+  "version": "0.3.0",
   "publisher": "Upsilion-Sigma-Eta",
   "license": "MIT",
   "repository": {
@@ -120,6 +120,21 @@
       {
         "command": "openjudge.stop",
         "title": "예제 실행 중지",
+        "category": "OpenJudge"
+      },
+      {
+        "command": "openjudge.importExamples",
+        "title": "예제 가져오기 (BOJ, 붙여넣기, 다른 문제)",
+        "category": "OpenJudge"
+      },
+      {
+        "command": "openjudge.debugSelected",
+        "title": "선택한 예제 디버그",
+        "category": "OpenJudge"
+      },
+      {
+        "command": "openjudge.debugAll",
+        "title": "예제 전체 디버그",
         "category": "OpenJudge"
       }
     ],

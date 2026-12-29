@@ -52,6 +52,46 @@ exports.run=async function(vscode,ext,root,log,deadline){
     };
     if(await at('chooser').isVisible()) await clear();
     await page.screenshot({path:path.join(profile,'start.png')});
+    if(process.env.OPENJUDGE_LIVE_BOJ==='yes'){
+      await vscode.commands.executeCommand('openjudge.importExamples');
+      await fill('boj','https://www.acmicpc.net/problem/1330');
+      await click('preview');
+      await wait('importCount','3 / 3',16000);
+      await page.locator('.part.sidebar').screenshot({path:path.join(profile,'preview.png')});
+      assert.equal(await at('importName').inputValue(),'BOJ 1330 · 두 수 비교하기');
+      await click('apply');await wait('count','3');
+      assert.equal(await at('expected').inputValue(),'<\n');
+      await clear();
+      log('백준 1330번 조회, 미리보기, 새 문제 생성 확인');
+    }
+    await click('import');await at('source').selectOption('paste');
+    await fill('paste','예제 입력 1 복사\n1 2');
+    await click('preview');await wait('importError','출력이 빠졌습니다');
+    await fill('paste','예제 입력 1 복사\n1 2\n예제 출력 1 복사\n3\n예제 입력 2\n3 4\n예제 출력 2\n7\n예제 입력 3\n5 6\n예제 출력 3\n11');
+    await click('preview');await wait('importCount','3 / 3');
+    await fill('importName','원본');
+    await click('apply');await wait('count','3');
+    await click('pickCases');await click('pickAll');
+    await at('cases').locator('input').nth(1).uncheck();
+    await click('removePicked');await wait('count','1');
+    assert.equal(await at('stdin').inputValue(),'3 4');
+    await click('undoCases');await wait('count','3');
+    await click('pickCases');await click('clearCases');await wait('count','0');
+    await click('undoCases');await wait('count','3');
+    await create('대상');await fill('stdin','8 9');
+    for(const mode of ['append','replace']){
+      await click('import');await at('source').selectOption('saved');
+      await click('preview');await wait('importCount','3 / 3');
+      await at('samples').locator('input').first().uncheck();
+      await at('destination').selectOption(mode);
+      await click('apply');await wait('count',mode==='append'?'3':'2');
+      assert.equal(await at('stdin').inputValue(),'3 4');
+      await click('undoCases');await wait('count','1');
+      assert.equal(await at('stdin').inputValue(),'8 9');
+    }
+    await at('problems').selectOption({label:'원본'});await wait('count','3');
+    await clear();
+    log('예제 묶음 붙여넣기, 오류 처리, 선택 삭제, 비우기, 다른 문제에서 추가·교체 및 되돌리기 통과');
     await create('두 수의 거리');
     await fill('stdin','9 4');await fill('expected','5');
     await click('add');await wait('cases','예제 2');
@@ -61,6 +101,7 @@ exports.run=async function(vscode,ext,root,log,deadline){
     assert.equal(await at('stdout').textContent(),'-5\r\n');
     await wait('position','1행 1열');
     await page.screenshot({path:path.join(profile,'screen.png')});
+    await page.locator('.part.sidebar').screenshot({path:path.join(profile,'sidebar.png')});
     log('전체 실행, 첫 불일치와 원문 확인');
     await at('mode').selectOption('numeric');
     await fill('absolute','10');
@@ -111,9 +152,52 @@ exports.run=async function(vscode,ext,root,log,deadline){
     await vscode.commands.executeCommand('openjudge.runAll');
     await wait('summary','일치 2');
     log('컴파일 오류, 중지, 시간 초과, 출력 초과, 실행 오류와 명령 팔레트 재실행 통과');
+    if(!packaged){
+      const starts=[];
+      const start=vscode.debug.onDidStartDebugSession(s=>{if(s.type==='debugpy') starts.push(s.name);});
+      const bp=new vscode.SourceBreakpoint(new vscode.Location(doc.uri,new vscode.Position(1,0)));
+      try{
+        await view.locator('.case').last().click();
+        await click('debugOne');await wait('notice','디버깅 완료 · 1개',30000);
+        assert.equal(starts.length,1);
+        assert.match(starts[0],/예제 2/);
+        await click('debugAll');await wait('notice','디버깅 완료 · 2개',40000);
+        assert.equal(starts.length,3);
+        assert.match(starts[1],/예제 1/);
+        assert.match(starts[2],/예제 2/);
+        await wait('summary','일치 2');
+        log('선택 및 전체 디버그와 기존 판정 보존 확인');
+        vscode.debug.addBreakpoints([bp]);
+        for(const toolbar of [false,true]) {
+          let tracker;
+          const paused=new Promise(resolve=>{
+            tracker=vscode.debug.registerDebugAdapterTrackerFactory('debugpy',{
+              createDebugAdapterTracker(session){
+                return {onDidSendMessage(m){if(m.event==='stopped')resolve(session);}};
+              }
+            });
+          });
+          const before=starts.length;
+          await click('debugAll');
+          const session=await deadline(paused,25000);
+          tracker.dispose();
+          if(toolbar) await vscode.debug.stopDebugging(session);
+          else await click('stop');
+          await wait('notice','실행을 중지했습니다',12000);
+          assert.equal(starts.length,before+1);
+        }
+        log('사이드바와 디버그 도구 모음에서 중지 시 잔여 예제 취소 확인');
+      }finally{
+        start.dispose();vscode.debug.removeBreakpoints([bp]);
+        if(vscode.debug.activeDebugSession) await vscode.debug.stopDebugging();
+      }
+    }
     await click('duplicate');await wait('count','3');
     await click('renameCase');await fill('name','경계값');await click('accept');await wait('cases','경계값');
-    await click('removeCase');await click('accept');await wait('count','2');
+    await click('removeCase');await wait('count','2');
+    assert(!await at('modal').isVisible());
+    await click('undoCases');await wait('count','3');
+    await click('removeCase');await wait('count','2');
     await view.locator('.case').last().click();
     await fill('stdin','  2 7\n\n');
     await create('두 수의 합');

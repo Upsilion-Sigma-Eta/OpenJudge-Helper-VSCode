@@ -10,6 +10,7 @@
 <body>
   <header class="row">
     <strong class="brand">OPENJUDGE</strong>
+    <button class="link" id="import">가져오기</button>
     <button class="link" id="new">＋ 새 문제</button>
     <button class="link" id="manage">문제 관리</button>
   </header>
@@ -53,9 +54,15 @@
       <button class="primary wide" id="first">＋ 새 문제</button>
     </div>
     <section id="examples" hidden>
-      <div class="pair" id="run">
-        <button id="all" class="primary">▶　전체 실행</button>
-        <button id="one">선택 실행</button>
+      <div id="run">
+        <div class="pair">
+          <button id="all" class="primary">▶　전체 실행</button>
+          <button id="one">선택 실행</button>
+        </div>
+        <div class="pair">
+          <button id="debugAll" title="각 예제의 입력으로 순서대로 디버깅">전체 디버그</button>
+          <button id="debugOne" title="선택한 예제의 입력으로 디버깅">선택 디버그</button>
+        </div>
       </div>
       <div id="progress" class="row" hidden>
         <strong id="running" role="status"></strong>
@@ -64,7 +71,14 @@
       <div class="row section">
         <strong>예제 <span id="count" class="muted"></span></strong>
         <span id="saving" class="muted"></span>
+        <button class="link" id="undoCases" hidden>되돌리기</button>
+        <button class="link" id="pickCases">선택</button>
         <button class="link" id="add">＋ 추가</button>
+      </div>
+      <div class="row" id="batch" hidden>
+        <label><input type="checkbox" id="pickAll"> 전체</label>
+        <button class="danger" id="removePicked">선택 삭제</button>
+        <button class="link danger" id="clearCases">전체 비우기</button>
       </div>
       <div id="cases" aria-label="예제 목록"></div>
       <button id="firstCase" class="wide" hidden>＋ 예제 추가</button>
@@ -114,6 +128,36 @@
     <div class="row"><span id="checked"></span><button class="danger" id="removeSelected">선택 삭제</button></div>
     <button id="clear" class="danger wide"></button>
   </section>
+  <dialog id="importModal" aria-labelledby="importHeading">
+    <strong id="importHeading">예제 가져오기</strong>
+    <select id="source" aria-label="가져올 곳">
+      <option value="boj">백준 문제 번호 또는 URL</option>
+      <option value="paste">예제 묶음 붙여넣기</option>
+      <option value="saved">저장된 다른 문제</option>
+    </select>
+    <input id="boj" aria-label="백준 문제 번호 또는 URL" placeholder="1000 또는 문제 주소" autocomplete="off">
+    <textarea hidden id="paste" rows="6" aria-label="예제 묶음" spellcheck="false" placeholder="예제 입력 1 복사&#10;1 2&#10;예제 출력 1 복사&#10;3"></textarea>
+    <select hidden id="saved" aria-label="원본 문제"></select>
+    <small id="importHint"></small>
+    <button class="wide" id="preview">미리보기</button>
+    <div class="warn" role="alert" id="importError" hidden></div>
+    <section id="previewArea" hidden>
+      <strong id="sourceTitle"></strong>
+      <label><input type="checkbox" id="checkImports"> <span id="importCount"></span></label>
+      <div id="samples"></div>
+      <select id="destination" aria-label="저장 방식">
+        <option value="new">새 문제로 저장</option>
+        <option value="append">현재 문제에 추가</option>
+        <option value="replace">현재 예제 전체 교체</option>
+      </select>
+      <input id="importName" aria-label="새 문제 이름" placeholder="새 문제 이름" maxlength="500">
+      <small id="targetProblem"></small>
+    </section>
+    <div class="row">
+      <button id="closeImport">취소</button>
+      <button class="primary" id="apply" hidden>가져오기</button>
+    </div>
+  </dialog>
   <dialog id="modal" aria-labelledby="dialogTitle">
     <form id="form">
       <strong id="dialogTitle"></strong>

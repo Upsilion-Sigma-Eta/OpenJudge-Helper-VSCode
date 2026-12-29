@@ -20,6 +20,7 @@
     idle:['·','미실행','muted'],pass:['✓','일치','ok'],fail:['×','불일치','bad'],
     stale:['↺','이전 결과','muted'],output:['◉','출력만','working'],
     stopped:['■','중지됨','muted'],running:['▶','실행 중','working'],
+    debugging:['▶','디버깅','working'],
     timeout:['!','시간 초과','bad'],overflow:['!','출력 초과','bad'],
     runtime:['!','실행 오류','bad'],environment:['!','실행 환경 오류','bad']
   };
@@ -56,15 +57,133 @@
   click('first',newProblem);
   click('renameProblem',()=>dialog('문제 이름 변경','저장',value=>send('title',{value}),{value:state.problem.title}));
   click('renameCase',()=>dialog('예제 이름 변경','저장',value=>send('rename',{value}),{value:state.selected.name}));
-  click('removeCase',()=>dialog('예제 삭제','삭제',()=>send('removeCase'),
-    {description:'‘'+state.selected.name+'’의 입력과 기대 출력을 삭제합니다.'}));
+  click('removeCase',()=>send('removeCase'));
   click('discard',()=>dialog('다시 불러오기','변경 버리기',()=>send('reload',{discard:true}),
     {description:'저장하지 못한 편집 내용을 버리고 저장소의 문제를 다시 읽습니다.'}));
   for(const [id,action] of Object.entries({retry:'save',copyProblem:'copyProblem',reload:'reload',add:'add',
-    firstCase:'add',duplicate:'duplicate',open:'open',diagnostic:'diagnostic',all:'runAll',one:'runSelected',stop:'stop',diff:'diff',copyOutput:'copyOutput'})){
+    debugOne:'debugSelected',debugAll:'debugAll',undoCases:'undoCases',firstCase:'add',duplicate:'duplicate',
+    open:'open',diagnostic:'diagnostic',all:'runAll',one:'runSelected',stop:'stop',diff:'diff',copyOutput:'copyOutput'})){
     click(id,()=>send(action));
   }
   $('problems').onchange=()=>send('switch',{id:$('problems').value});
+
+  let previewToken, request=0, picking=false;
+  const picked=new Set();
+  function resetPreview() {
+    request++;
+    if(previewToken || $('preview').disabled) send('cancelImport');
+    previewToken=undefined;
+    $('samples').replaceChildren();
+    message('importError','');
+    show('previewArea',false);
+    show('apply',false);
+    $('preview').disabled=false;
+    set('preview','미리보기');
+  }
+  function chooseSource() {
+    resetPreview();
+    const source=$('source').value;
+    for(const id of ['boj','paste','saved']) show(id,id===source);
+    set('importHint',{
+      boj:'미리보기를 누르면 백준에서 해당 공개 문제의 예제를 읽습니다.',
+      paste:'번호가 있는 예제 입력·출력 제목을 포함해 예제 영역 전체를 붙여넣으세요.',
+      saved:$('saved').length?'원본 문제의 예제는 그대로 유지됩니다.':'예제가 있는 다른 문제가 없습니다.'
+    }[source]);
+    $('preview').disabled=source==='saved' && !$('saved').length;
+    $(source).focus();
+  }
+  function openImport(){
+    if(state.running) return message('notice','실행을 중지한 뒤 가져오세요.');
+    const others=state.problems.filter(p=>p.id!==state.problem?.id && p.count);
+    $('saved').replaceChildren(...others.map(p=>new Option(p.label+' · '+p.count+'개',p.id)));
+    $('boj').value=$('paste').value='';
+    $('source').value='boj';
+    $('importModal').showModal();
+    chooseSource();
+  }
+  click('import',openImport);
+  $('source').onchange=chooseSource;
+  for(const id of ['boj','paste','saved']) $(id).oninput=resetPreview;
+  click('closeImport',()=>$('importModal').close());
+  $('importModal').onclose=resetPreview;
+  $('boj').onkeydown=e=>{if(e.key==='Enter' && !e.isComposing) $('preview').click();};
+  click('preview',()=>{
+    resetPreview();
+    const source=$('source').value;
+    $('preview').disabled=true;
+    set('preview','읽는 중…');
+    send('preview',{source,value:$(source).value,request});
+  });
+  function updateImport() {
+    const boxes=$('samples').querySelectorAll('input');
+    const count=[...boxes].filter(b=>b.checked).length;
+    const mode=$('destination').value;
+    $('checkImports').checked=count===boxes.length;
+    $('checkImports').indeterminate=count>0 && count<boxes.length;
+    set('importCount','전체 선택 · '+count+' / '+boxes.length+'개');
+    show('importName',mode==='new');
+    message('targetProblem',mode==='new'?'':state.problem.title+' · 기존 '+state.rows.length+'개'+
+      (mode==='replace'?'를 교체합니다.':'에 추가합니다.'));
+    $('apply').disabled=!count || (mode==='new' && !$('importName').value.trim());
+    set('apply',count+'개'+({new:' 가져오기',append:' 추가',replace:'로 교체'})[mode]);
+  }
+  $('destination').onchange=updateImport;
+  $('importName').oninput=updateImport;
+  $('checkImports').onchange=()=>{
+    for(const box of $('samples').querySelectorAll('input')) box.checked=$('checkImports').checked;
+    updateImport();
+  };
+  function preview(m) {
+    if(!$('importModal').open) return;
+    resetPreviewButton();
+    previewToken=m.token;
+    message('sourceTitle',m.title);
+    const rows=m.items.map(item=>{
+      const label=make('label','','sample');
+      const check=make('input','');
+      check.type='checkbox';check.checked=true;check.value=item.id;check.onchange=updateImport;
+      const content=make('div',item.name);
+      content.append(make('code','입력  '+(item.input||'(없음)')+'\n출력  '+(item.compare?item.output||'(빈 출력)':'비교 안 함')));
+      label.append(check,content);
+      return label;
+    });
+    $('samples').replaceChildren(...rows);
+    for(const option of $('destination').options) option.disabled=!state.problem && option.value!=='new';
+    const empty=state.rows.length===0 || (state.rows.length===1 && !state.selected.stdin && !state.selected.expected);
+    $('destination').value=!state.problem || $('source').value==='boj'?'new':empty?'replace':'append';
+    $('importName').value=m.title;
+    show('previewArea',true);show('apply',true);
+    updateImport();
+    $('apply').scrollIntoView({block:'nearest'});
+  }
+  function resetPreviewButton(){
+    $('preview').disabled=false;
+    set('preview','다시 읽기');
+  }
+  click('apply',()=>{
+    const ids=[...$('samples').querySelectorAll('input:checked')].map(box=>box.value);
+    $('apply').disabled=true;
+    send('importCases',{token:previewToken,ids,mode:$('destination').value,title:$('importName').value,request});
+  });
+
+  function pickCount(){
+    $('pickAll').checked=!!picked.size && picked.size===state.rows.length;
+    $('pickAll').indeterminate=!!picked.size && !$('pickAll').checked;
+    $('removePicked').disabled=!picked.size;
+    set('removePicked',picked.size+'개 삭제');
+  }
+  click('pickCases',()=>{picking=!picking;picked.clear();drawCases(state);});
+  $('pickAll').onchange=()=>{
+    picked.clear();
+    if($('pickAll').checked) for(const row of state.rows) picked.add(row.id);
+    drawCases(state);
+  };
+  function removeCases(ids){
+    picking=false;picked.clear();
+    send('removeCases',{ids});
+  }
+  click('removePicked',()=>removeCases([...picked]));
+  click('clearCases',()=>removeCases(state.rows.map(row=>row.id)));
 
   function manage(open){
     manager=open;
@@ -178,19 +297,34 @@
   };
 
   function drawCases(s) {
+    if(!s.rows.length || s.running) {picking=false;picked.clear();}
+    show('batch',picking);
+    show('pickCases',s.rows.length && !s.running);
+    show('add',!picking && !s.running);
+    show('undoCases',s.canUndo && !picking && !s.running);
+    set('pickCases',picking?'취소':'선택 삭제');
+    show('run',!s.running && !picking);
+    pickCount();
     const totals=new Map();
     const previous=$('cases').scrollTop;
     $('cases').replaceChildren(...s.rows.map(row=>{
       const [icon,label,tone]=statuses[row.status];
       totals.set(row.status,(totals.get(row.status)??0)+1);
       const active=row.id===s.selected?.id;
-      const button=make('button','','case'+(active?' active':''));
+      const button=make(picking?'label':'button','','case'+(!picking && active?' active':''));
       button.title=row.name+' · '+label;
-      button.setAttribute('aria-pressed',String(active));
+      if(picking) {
+        const box=make('input','');
+        box.type='checkbox';box.checked=picked.has(row.id);
+        box.onchange=()=>{if(box.checked)picked.add(row.id);else picked.delete(row.id);pickCount();};
+        button.append(box);
+      } else {
+        button.setAttribute('aria-pressed',String(active));
+        button.onclick=()=>send('select',{id:row.id});
+      }
       button.append(make('span',icon,'symbol '+tone),make('span',row.name,'clip'));
       if(row.ms!==undefined) button.append(make('small',row.ms+' ms','muted'));
       button.append(make('span',label,tone));
-      button.onclick=()=>send('select',{id:row.id});
       return button;
     }));
     $('cases').scrollTop=previous;
@@ -203,6 +337,7 @@
     set('summary',[...totals].map(([status,n])=>statuses[status][1]+' '+n).join(' · '));
     show('summary',s.rows.length);
     set('count',s.rows.length);
+    show('detail',s.selected && !picking);
   }
   function drawResult(s) {
     const out=s.output;
@@ -246,6 +381,8 @@
     show('manager',manager);
     if(manager) drawManager();
     const p=s.problem,c=s.selected;
+    $('import').disabled=!!s.running;
+    if(currentProblem!==p?.id || s.focus) {picking=false;picked.clear();}
     const choices=s.problems.map(item=>new Option(item.label,item.id));
     if(!p) choices.unshift(new Option('문제 선택',''));
     $('problems').replaceChildren(...choices);
@@ -261,7 +398,7 @@
     message('blocked',s.blocked || (p && !s.target?'실행하려면 지원하는 풀이 파일을 열어 주세요.':''));
     if(!p) {
       set('emptyTitle',s.problems.length?'저장된 문제를 선택하세요':'첫 문제를 추가하세요');
-      set('emptyBody','입력과 기대 출력을 붙여넣고 전체 실행을 누르세요. 언어 도구는 아래 Portable 언어 환경에서 준비할 수 있습니다.');
+      set('emptyBody','상단의 가져오기에서 백준 문제 번호를 입력하거나, 새 문제를 만들어 예제를 직접 입력하세요.');
       currentId=undefined;currentProblem=undefined;
       return;
     }
@@ -274,13 +411,12 @@
     }
     if(switched) show('toleranceError',false);
     show('tolerances',p.comparison.mode==='numeric');
-    show('run',!s.running);
     show('progress',s.running);
     set('running',s.running);
-    $('one').disabled=$('all').disabled=!s.target || !!s.blocked || !c || !!s.running;
+    $('debugOne').disabled=$('debugAll').disabled=$('one').disabled=$('all').disabled=!s.target || !!s.blocked || !c || !!s.running;
+    $('duplicate').disabled=$('removeCase').disabled=!!s.running;
     drawCases(s);
     show('firstCase',!c);
-    show('detail',c);
     const changed=currentId!==c?.id;
     currentId=c?.id;
     if(!c) return;
@@ -302,6 +438,14 @@
     const m=event.data;
     if(m.type==='state') render(m);
     if(m.type==='new') newProblem();
+    if(m.type==='import') openImport();
+    if(m.type==='preview' && m.request===request) preview(m);
+    if(m.type==='imported') $('importModal').close();
+    if(m.type==='importError' && m.request===request) {
+      resetPreviewButton();
+      message('importError',m.text);
+      if(previewToken) updateImport();
+    }
     if(m.type==='manage') manage(true);
     if(m.type==='confirmDelete') confirmDelete(m);
     if(m.type==='deleted') {checked.clear();$('search').value='';}

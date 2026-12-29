@@ -1,4 +1,4 @@
-param([switch]$WithFolder, [switch]$Restricted, [switch]$Download, [switch]$Prepare, [switch]$Packaged, [switch]$UI)
+param([switch]$WithFolder, [switch]$Restricted, [switch]$Download, [switch]$Prepare, [switch]$Packaged, [switch]$UI, [switch]$DebugExamples)
 $ErrorActionPreference='Stop'
 $project = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $hostRoot = Join-Path $project '.vscode-test\vs-host'
@@ -49,6 +49,7 @@ if ($UI) {
     $arguments += '--remote-debugging-address=127.0.0.1'
 }
 $env:OPENJUDGE_UI_TEST = if ($UI) { 'yes' } else { 'no' }
+$env:OPENJUDGE_DEBUG_TEST = if ($DebugExamples) { 'yes' } else { 'no' }
 $process = Start-Process -FilePath $exe -ArgumentList $arguments -WindowStyle Hidden -PassThru
 if (!$process.WaitForExit(720000)) { throw "VS Code 시간 초과 ($($process.Id))" }
 Get-Content -LiteralPath (Join-Path $hostRoot 'host.log') -Encoding UTF8

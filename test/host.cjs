@@ -29,6 +29,7 @@ exports.run=async function(){
     await vscode.window.showTextDocument(doc);
     await vscode.commands.executeCommand('openjudge.run');
     await vscode.commands.executeCommand('openjudge.runAll');
+    await vscode.commands.executeCommand('openjudge.debugAll');
     sub.dispose();
     assert(!started);
     log('제한 모드 실행 차단 통과');
@@ -36,10 +37,14 @@ exports.run=async function(){
   }
   assert(vscode.workspace.isTrusted);
   const commands=await vscode.commands.getCommands();
-  for(const cmd of ['build','run','debug','install','uninstall','refresh','open','runAll','runSelected','stop','manageProblems','newProblem']){
+  for(const cmd of ['build','run','debug','install','uninstall','refresh','open','runAll','runSelected','stop','manageProblems','newProblem','importExamples','debugSelected','debugAll']){
     assert(commands.includes('openjudge.'+cmd));
   }
   log('명령 등록 확인');
+  if(process.env.OPENJUDGE_DEBUG_TEST==='yes'){
+    await require('./debug.cjs').run(vscode,root,log,deadline);
+    return;
+  }
   if(process.env.OPENJUDGE_UI_TEST==='yes'){
     try{await require('./ui.cjs').run(vscode,ext,root,log,deadline);}
     catch(e){log(String(e).slice(0,1000));throw e;}

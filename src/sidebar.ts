@@ -2,12 +2,14 @@ import * as vscode from 'vscode';
 import { randomUUID } from 'node:crypto';
 import * as path from 'node:path';
 import * as fs from 'node:fs/promises';
-import { isLanguage, languages, Language } from './catalog';
+import { bundles, isLanguage, languages, Language } from './catalog';
 import { Library, Selection, Entry } from './library';
 import { ProblemStore, validId } from './problems';
 import { PortableStore } from './store';
 import { runBatch, verdict } from './judge';
 import { CompileError } from './program';
+import { debugExample } from './debug';
+import { fetchProblem,parsePasted,Samples } from './imports';
 
 type Message=Record<string,unknown>;
 interface Running {
@@ -16,6 +18,7 @@ interface Running {
   done:Promise<void>;
   text:string;
   active?:string;
+  debug?:boolean;
   error?:string;
 }
 function source(doc?:vscode.TextDocument) {
@@ -40,7 +43,9 @@ export class Sidebar implements vscode.WebviewViewProvider {
   private deletion?:{token:string;entries:Entry[]};
   private loaded=false;
   private webReady=false;
-  private pending?:'manage'|'new';
+  private pending?:'manage'|'new'|'import';
+  private loading?:AbortController;
+  private preview?:{token:string;problem?:string;samples:Samples};
 
   constructor(private context:vscode.ExtensionContext, private store:PortableStore,
     private requireLocal:()=>void, private configure:(language:Language)=>Promise<void>) {
@@ -49,11 +54,12 @@ export class Sidebar implements vscode.WebviewViewProvider {
     const register=(name:string,action:string)=>vscode.commands.registerCommand('openjudge.'+name,async ()=>{
       if(action!=='stop' && !this.view?.visible) await vscode.commands.executeCommand(viewId+'.focus');
       await this.enqueue({action});
-      if(action==='runAll' || action==='runSelected') await this.task?.done;
+      if(['runAll','runSelected','debugAll','debugSelected'].includes(action)) await this.task?.done;
     });
     context.subscriptions.push(
       vscode.window.registerWebviewViewProvider(viewId,this,{webviewOptions:{retainContextWhenHidden:true}}),
       register('runAll','runAll'),register('runSelected','runSelected'),register('stop','stop'),
+      register('debugAll','debugAll'),register('debugSelected','debugSelected'),register('importExamples','import'),
       register('manageProblems','manage'),register('newProblem','new'),
       vscode.workspace.registerTextDocumentContentProvider('openjudge-output',{
         provideTextDocumentContent:uri=>this.texts.get(uri.toString())??''
@@ -98,7 +104,7 @@ export class Sidebar implements vscode.WebviewViewProvider {
     const visible=view.onDidChangeVisibility(()=>{if(view.visible) this.send();});
     view.onDidDispose(()=>{
       receive.dispose();visible.dispose();
-      if(view===this.view) {this.view=undefined;this.webReady=false;}
+      if(view===this.view) {this.view=undefined;this.webReady=false;this.loading?.abort();this.preview=undefined;}
     });
     web.html=html.replaceAll('__CSP__',web.cspSource).replaceAll('__NONCE__',nonce)
       .replace('__CSS__',uri('sidebar.css')).replace('__JS__',uri('sidebar.js'));
@@ -114,14 +120,14 @@ export class Sidebar implements vscode.WebviewViewProvider {
     const rows=p?.cases.map(item=>{
       const result=l.results.get(item.id);
       const v=verdict(result,item,doc?.fileName,p.comparison);
-      return {id:item.id,name:item.name,status:task?.active===item.id?'running':v.status,
+      return {id:item.id,name:item.name,status:task?.active===item.id?(task.debug?'debugging':'running'):v.status,
         ms:result?.output.elapsed,difference:item===c?v.difference:undefined};
     })??[];
     this.post({type:'state',focus,problems:l.list,problem:p&&{id:p.id,title:p.title,comparison:p.comparison},
-      rows,selected:c,output:c?l.results.get(c.id)?.output:undefined,
+      rows,selected:c,output:c && !(task?.debug && task.active===c.id)?l.results.get(c.id)?.output:undefined,
       target:doc?{path:doc.fileName,name:path.basename(doc.fileName),lang:languages[doc.languageId as Language].label}:undefined,
       blocked,running:task?.text,notice:this.notice,diagnostics:this.diagnostics,hasSource:!!this.diagnosticFile,
-      saveError:l.error,damaged:l.damaged,dirty:l.dirty});
+      saveError:l.error,damaged:l.damaged,dirty:l.dirty,canUndo:l.canUndo});
   }
 
   private remember() {
@@ -164,6 +170,53 @@ export class Sidebar implements vscode.WebviewViewProvider {
     return true;
   }
 
+  private async prepareImport(m:Message) {
+    this.loading?.abort();
+    this.preview=undefined;
+    const request=this.loading=new AbortController();
+    const problem=this.library.current?.id;
+    try {
+      const value=typeof m.value==='string'?m.value:'';
+      let samples:Samples;
+      if(m.source==='boj') samples=await fetchProblem(value,request.signal);
+      else if(m.source==='paste') samples=parsePasted(value);
+      else {
+        const other=this.library.problems.get(value);
+        if(!other || other.id===problem || !other.cases.length) throw Error('예제가 있는 다른 문제를 선택하세요.');
+        samples={title:other.title,cases:structuredClone(other.cases)};
+      }
+      if(request.signal.aborted) return;
+      const token=randomUUID();
+      this.preview={token,problem,samples};
+      const excerpt=(s:string)=>s.length>200?s.slice(0,200)+'…':s.replace(/\r?\n$/,'');
+      this.post({type:'preview',request:m.request,token,title:samples.title,items:samples.cases.map(item=>({
+        id:item.id,name:item.name,input:excerpt(item.stdin),output:excerpt(item.expected),compare:item.compare
+      }))});
+    } catch(e) {
+      if(!request.signal.aborted) this.post({type:'importError',request:m.request,text:describe(e)+(m.source==='boj'?' 예제 영역을 복사해 붙여넣어도 됩니다.':'')});
+    }
+  }
+
+  private async applyImport(m:Message) {
+    const l=this.library,preview=this.preview;
+    const mode=m.mode;
+    if(this.task) throw Error('실행을 중지한 뒤 예제를 가져오세요.');
+    if(!preview || preview.token!==m.token || preview.problem!==l.current?.id ||
+      (mode!=='append' && mode!=='replace' && mode!=='new')) throw Error('미리보기를 다시 열어 주세요.');
+    const ids=new Set(Array.isArray(m.ids)?m.ids.filter(validId):[]);
+    await this.flush();
+    const items=preview.samples.cases.filter(c=>ids.has(c.id));
+    l.importCases(items,mode,typeof m.title==='string'?m.title:'');
+    this.preview=undefined;
+    this.interaction++;
+    this.diagnostics='';
+    this.notice=items.length+'개 예제를 가져왔습니다.';
+    this.post({type:'imported'});
+    await this.flush();
+    await this.remember();
+    this.send('editor');
+  }
+
   private async receive(m:Message) {
     const l=this.library, p=l.current, c=l.selected;
     let focus:string|undefined;
@@ -179,8 +232,15 @@ export class Sidebar implements vscode.WebviewViewProvider {
         this.notice='';this.diagnostics='';break;
       case 'copyProblem': await l.copy();this.notice='';break;
       case 'new':
+      case 'import':
       case 'manage':
         if(this.webReady) this.post({type:m.action});else this.pending=m.action;
+        return;
+      case 'preview':void this.prepareImport(m);return;
+      case 'cancelImport':this.loading?.abort();this.preview=undefined;return;
+      case 'importCases':
+        try {await this.applyImport(m);}
+        catch(e) {this.post({type:'importError',request:m.request,text:describe(e)});this.send();}
         return;
       case 'create':
       case 'switch':
@@ -216,7 +276,9 @@ export class Sidebar implements vscode.WebviewViewProvider {
       case 'stop':await this.stop();break;
       case 'runSelected':
       case 'runAll':
-        if(!this.task) await this.start(m.action==='runAll');
+      case 'debugSelected':
+      case 'debugAll':
+        if(!this.task) await this.start(m.action.endsWith('All'),m.action.startsWith('debug'));
         return;
       case 'requestDelete': {
         const ids=new Set(Array.isArray(m.ids)?m.ids.filter(validId):[]);
@@ -259,6 +321,7 @@ export class Sidebar implements vscode.WebviewViewProvider {
         return;
       }
       default:
+        if(this.task && ['add','duplicate','removeCase','removeCases','undoCases'].includes(String(m.action))) throw Error('실행을 먼저 중지하세요.');
         if(!l.change(m)) return;
         this.interaction++;
         if(m.action==='edit' || m.action==='comparison') {
@@ -267,13 +330,14 @@ export class Sidebar implements vscode.WebviewViewProvider {
           return;
         }
         if(m.action==='add' || m.action==='duplicate') focus='stdin';
+        this.notice='';
         await this.flush();
     }
     await this.remember();
     this.send(focus);
   }
 
-  private async start(all:boolean) {
+  private async start(all:boolean,debug:boolean) {
     this.requireLocal();
     await this.flush();
     const l=this.library,p=l.current,doc=this.document;
@@ -281,7 +345,8 @@ export class Sidebar implements vscode.WebviewViewProvider {
     if(!doc || doc.isClosed || !isLanguage(doc.languageId)) throw Error('지원하는 풀이 파일을 열어 주세요.');
     const language=doc.languageId,key=languages[language].bundle;
     const record=await this.store.receipt(key);
-    if(!record?.enabled.includes(language) || !await this.store.ready(key,record)){
+    if(!record?.enabled.includes(language) || !await this.store.ready(key,record) ||
+      (debug && bundles[key].extensions.some(id=>!vscode.extensions.getExtension(id)))){
       await this.configure(language);
       this.notice='환경 구성을 마친 후 다시 실행하세요.';
       this.send();
@@ -297,16 +362,19 @@ export class Sidebar implements vscode.WebviewViewProvider {
     const limits={timeMs:read('timeLimitMs',3000,600000),bytes:read('outputLimitKiB',1024,16384)*1024,
       compileMs:read('compileLimitMs',30000,600000)};
     const examples=structuredClone(all?p.cases:[l.selected]);
-    for(const item of examples) l.results.delete(item.id);
+    if(!debug) for(const item of examples) l.results.delete(item.id);
     const revision=doc.version, interaction=this.interaction;
-    const job:Running={controller:new AbortController(),problem:p.id,text:'빌드 중',done:Promise.resolve()};
+    const job:Running={controller:new AbortController(),problem:p.id,text:debug?'디버그 빌드 중':'빌드 중',debug,done:Promise.resolve()};
     this.task=job;
     this.notice='';this.diagnostics='';
     this.send();
     const signal=job.controller.signal;
-    job.done=runBatch(this.store,{language,examples,limits,signal,file:doc.fileName},(i,example)=>{
+    job.done=runBatch(this.store,{language,file:doc.fileName,examples,limits,signal,
+      debug:debug?(program,item,index)=>debugExample(program,(index+1)+'/'+examples.length+' '+item.name,doc.uri,job.controller):undefined
+    },(i,example)=>{
       job.active=example.id;
-      job.text='실행 중 '+(i+1)+'/'+examples.length;
+      job.text=(debug?'디버깅 중 ':'실행 중 ')+(i+1)+'/'+examples.length;
+      if(debug && this.interaction===interaction) l.selection.selected[p.id]=example.id;
       this.send();
     },result=>{
       if(!l.current?.cases.some(c=>c.id===result.input.id)) return;
@@ -316,6 +384,7 @@ export class Sidebar implements vscode.WebviewViewProvider {
       this.send();
     }).then(()=>{
       if(signal.aborted) {this.notice='실행을 중지했습니다.';return;}
+      if(debug) {this.notice='디버깅 완료 · '+examples.length+'개 · 출력은 터미널에서 확인하세요.';void this.remember();return;}
       if(!all || this.interaction!==interaction || !l.current || doc!==this.document) return;
       const first=l.current.cases.find(c=>{
         const v=verdict(l.results.get(c.id),c,doc.fileName,l.current!.comparison);
@@ -334,6 +403,7 @@ export class Sidebar implements vscode.WebviewViewProvider {
   }
 
   async shutdown(){
+    this.loading?.abort();
     clearTimeout(this.saveTimer);
     await this.queue;
     await this.stop();

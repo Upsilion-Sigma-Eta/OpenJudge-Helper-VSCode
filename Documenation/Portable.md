@@ -4,7 +4,7 @@
 
 ## 결정과 범위
 
-OpenJudge 0.2.0은 로컬 **Windows x64**에서 언어별로 압축 배포본을 내려받아 VS Code의 [확장 전용 저장소](https://code.visualstudio.com/api/references/vscode-api#ExtensionContext)에 풀어 쓴다. 관리자 권한, 시스템 설치 프로그램, 레지스트리 편집, 사용자 PATH 변경이 필요 없다. 설치 후 다른 문제나 풀이 폴더에서도 같은 저장소의 도구를 재사용한다.
+OpenJudge 0.3.0은 로컬 **Windows x64**에서 언어별로 압축 배포본을 내려받아 VS Code의 [확장 전용 저장소](https://code.visualstudio.com/api/references/vscode-api#ExtensionContext)에 풀어 쓴다. 관리자 권한, 시스템 설치 프로그램, 레지스트리 편집, 사용자 PATH 변경이 필요 없다. 설치 후 다른 문제나 풀이 폴더에서도 같은 저장소의 도구를 재사용한다.
 
 여기서 Portable은 컴파일러, SDK, 인터프리터, GDB를 OpenJudge가 전용 폴더에서 관리하고 제거할 수 있다는 의미다. 다른 PC로 폴더를 복사해 설정까지 옮기는 기능은 포함하지 않는다. VS Code 디버거 확장과 그 의존성은 현재 프로필에 설치되며 각 확장에서 자체 캐시나 보조 런타임을 만들 수 있다. **도구만 설치**는 디버거 확장 설치를 건너뛴다.
 
@@ -86,6 +86,8 @@ npm test
 npm run test:portable
 npm run package
 .\test\host.ps1 -Prepare
+.\test\host.ps1 -DebugExamples
+.\test\host.ps1 -UI
 .\test\host.ps1 -WithFolder
 .\test\host.ps1 -Restricted
 .\test\host.ps1 -Download
@@ -93,7 +95,9 @@ npm run package
 .\test\host.ps1 -Packaged -UI
 ```
 
-- 단위 테스트는 공유, 제거 범위, 취소, 다운로드 거부, 복구, 잠금 등을 다룬다. `test:portable`은 실제 네 배포본을 한글과 공백이 있는 경로에 설치한 뒤 다섯 언어로 두 입력의 결과를 검증하고 GDB 중단점과 공유 도구 제거를 확인한다.
+- 단위 테스트는 예제 가져오기, 삭제 이력, 도구 공유, 제거 범위, 취소, 다운로드 거부, 복구, 잠금 등을 다룬다. `test:portable`은 실제 네 배포본을 한글과 공백이 있는 경로에 설치한 뒤 다섯 언어로 두 입력의 결과를 검증하고 GDB 중단점과 공유 도구 제거를 확인한다.
+- `-DebugExamples`는 준비된 테스트 프로필에서 다섯 언어의 실제 디버거를 구동한다. 두 세션 각각의 입력값과 중단점, 첫 세션 중지 시 두 번째 예제 취소, 원본 파일 보존을 검사한다.
+- `-UI`는 가져오기, 실행, 삭제와 되돌리기, Python 선택·전체 디버그와 중지를 확인한다. 환경 변수 `OPENJUDGE_LIVE_BOJ=yes`를 지정하면 백준 1330번의 실제 공개 페이지 조회를 추가한다. 이 옵션은 `-Packaged -UI`에도 적용된다.
 - `-Prepare`는 개발용 프로필에 도구와 디버거를 준비하고 빈 창에서 테스트한다. 재검증은 인수 없이 실행한다. `-WithFolder`는 테스트용 창에서만 신뢰 프롬프트를 끄고 전용 폴더를 연다. 두 모드 모두 다섯 언어의 실제 작업 종료 코드, 디버거 경로와 중단점 이벤트를 확인한다. `-Restricted`는 신뢰가 없는 폴더에서 실행 차단을 확인한다.
 - `-Download`는 확장 호스트 안에서 Python과 JDK의 다운로드부터 제거까지 검증한다. `-Packaged`는 별도 프로필에 VSIX를 설치하고 설치본의 저장소 모듈과 VS Code 명령으로 Python과 디버거를 설치한다. 실제 실행과 중단점 확인 후 도구와 디버거를 제거한다. 사이드바 클릭과 확인창 응답은 자동화하지 않는다.
 - `-Packaged -UI`는 VSIX 설치본을 사용해 전용 테스트 창의 상태 표시줄, 사이드바, 예제 편집과 실행, 첫 차이 표시, 시간 및 출력 초과, 오류 복구와 문제 삭제를 조작한다. 이 테스트의 대상은 전용 프로필이다. 언어 환경 설치 확인창과 제거 확인창은 수동 검증 범위다.

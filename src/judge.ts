@@ -5,7 +5,7 @@ import { Language, languages } from './catalog';
 import { compare, Comparison, Difference } from './compare';
 import { capture, Limits, Output } from './process';
 import { Example } from './problems';
-import { build, CompileError } from './program';
+import { build, CompileError, Program } from './program';
 import { PortableStore } from './store';
 
 export interface Batch {
@@ -14,6 +14,7 @@ export interface Batch {
   examples:Example[];
   limits:Limits & {compileMs:number};
   signal:AbortSignal;
+  debug?:(program:Program,input:Example,index:number)=>Promise<void>;
 }
 export interface Result {
   input:Example;
@@ -50,7 +51,8 @@ export async function runBatch(store:PortableStore, batch:Batch,
     const original=fingerprint(await fs.readFile(file));
     const changed=async()=>fingerprint(await fs.readFile(file))!==original;
     work=await fs.mkdtemp(path.join(store.root,'.build-'));
-    const program=await build(language,file,work,store.folder(key),signal,limits.compileMs).catch(error=>{
+    const stdin=batch.debug?path.join(work,'input.txt'):undefined;
+    const program=await build(language,file,work,store.folder(key),signal,limits.compileMs,stdin).catch(error=>{
       if(error instanceof CompileError) {
         const dir=work!+path.sep;
         error.message=error.message.split(dir+path.basename(file)).join(file)
@@ -62,6 +64,12 @@ export async function runBatch(store:PortableStore, batch:Batch,
       signal.throwIfAborted();
       if(await changed()) throw Error('저장된 소스가 바뀌어 남은 실행을 중지했습니다.');
       progress(index,input);
+      if(batch.debug && stdin) {
+        await fs.writeFile(stdin,input.stdin,'utf8');
+        signal.throwIfAborted();
+        await batch.debug(program,input,index);
+        continue;
+      }
       const output=await capture(program,input.stdin,limits,signal);
       const stale=await changed();
       complete({file,input,output,stale});
