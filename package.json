@@ -1,0 +1,203 @@
+{
+  "name": "openjudge-helper",
+  "displayName": "OpenJudge Helper",
+  "description": "풀이 파일을 문제별 예제로 테스트하고 출력을 비교합니다. C, C++, C#, Python, Java용 Portable 도구와 디버거를 지원합니다.",
+  "version": "0.2.0",
+  "publisher": "Upsilion-Sigma-Eta",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Upsilion-Sigma-Eta/OpenJudge-Helper-VSCode.git"
+  },
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Debuggers",
+    "Other"
+  ],
+  "extensionKind": [
+    "ui"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "도구 설치와 프로그램 실행은 신뢰하는 작업 폴더에서만 사용할 수 있습니다."
+    },
+    "virtualWorkspaces": {
+      "supported": false
+    }
+  },
+  "main": "./out/extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "openjudge",
+          "title": "OpenJudge",
+          "icon": "media/openjudge.svg"
+        }
+      ]
+    },
+    "views": {
+      "openjudge": [
+        {
+          "id": "openjudge.problems",
+          "name": "문제와 예제",
+          "type": "webview"
+        },
+        {
+          "id": "openjudge.environments",
+          "name": "Portable 언어 환경",
+          "visibility": "collapsed"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "openjudge.open",
+        "title": "사이드바 열기",
+        "category": "OpenJudge",
+        "icon": "$(checklist)"
+      },
+      {
+        "command": "openjudge.install",
+        "title": "언어 환경 설치 또는 복구",
+        "category": "OpenJudge",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "openjudge.uninstall",
+        "title": "언어 환경 제거",
+        "category": "OpenJudge",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "openjudge.refresh",
+        "title": "환경 상태 새로 고침",
+        "category": "OpenJudge",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "openjudge.build",
+        "title": "현재 파일 빌드",
+        "category": "OpenJudge",
+        "icon": "$(tools)"
+      },
+      {
+        "command": "openjudge.run",
+        "title": "현재 파일 실행",
+        "category": "OpenJudge",
+        "icon": "$(play)"
+      },
+      {
+        "command": "openjudge.debug",
+        "title": "현재 파일 디버그",
+        "category": "OpenJudge",
+        "icon": "$(debug-alt)"
+      },
+      {
+        "command": "openjudge.newProblem",
+        "title": "새 문제",
+        "category": "OpenJudge"
+      },
+      {
+        "command": "openjudge.manageProblems",
+        "title": "문제 관리",
+        "category": "OpenJudge"
+      },
+      {
+        "command": "openjudge.runAll",
+        "title": "예제 전체 실행",
+        "category": "OpenJudge"
+      },
+      {
+        "command": "openjudge.runSelected",
+        "title": "선택한 예제 실행",
+        "category": "OpenJudge"
+      },
+      {
+        "command": "openjudge.stop",
+        "title": "예제 실행 중지",
+        "category": "OpenJudge"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "openjudge.build",
+          "when": "view == openjudge.environments",
+          "group": "navigation@1"
+        },
+        {
+          "command": "openjudge.run",
+          "when": "view == openjudge.environments",
+          "group": "navigation@2"
+        },
+        {
+          "command": "openjudge.debug",
+          "when": "view == openjudge.environments",
+          "group": "navigation@3"
+        },
+        {
+          "command": "openjudge.refresh",
+          "when": "view == openjudge.environments",
+          "group": "navigation@4"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "openjudge.install",
+          "when": "view == openjudge.environments && viewItem == available",
+          "group": "inline@1"
+        },
+        {
+          "command": "openjudge.uninstall",
+          "when": "view == openjudge.environments && viewItem == managed",
+          "group": "inline@2"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "OpenJudge",
+      "properties": {
+        "openjudge.timeLimitMs": {
+          "type": "integer",
+          "default": 3000,
+          "minimum": 1,
+          "maximum": 600000,
+          "description": "예제 하나의 실행 시간 제한을 밀리초 단위로 설정합니다."
+        },
+        "openjudge.compileLimitMs": {
+          "type": "integer",
+          "default": 30000,
+          "minimum": 1,
+          "maximum": 600000,
+          "description": "예제 실행 전 빌드 시간 제한을 밀리초 단위로 설정합니다."
+        },
+        "openjudge.outputLimitKiB": {
+          "type": "integer",
+          "default": 1024,
+          "minimum": 1,
+          "maximum": 16384,
+          "description": "예제 하나의 표준 출력과 오류 출력 합계 제한을 KiB 단위로 설정합니다."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsc -p .",
+    "vscode:prepublish": "npm run build",
+    "package": "vsce package --no-dependencies",
+    "test": "npm run build && node --test test/*.test.cjs",
+    "test:portable": "npm run build && node test/portable.cjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/vscode": "1.100.0",
+    "@vscode/vsce": "^4.1.1",
+    "playwright-core": "^1.66.1",
+    "typescript": "~5.9.3"
+  }
+}

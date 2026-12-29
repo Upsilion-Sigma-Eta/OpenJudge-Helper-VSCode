@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src __CSP__; script-src 'nonce-__NONCE__';">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="__CSS__">
+  <title>OpenJudge</title>
+</head>
+<body>
+  <header class="row">
+    <strong class="brand">OPENJUDGE</strong>
+    <button class="link" id="new">＋ 새 문제</button>
+    <button class="link" id="manage">문제 관리</button>
+  </header>
+  <div id="notice" role="status" hidden></div>
+  <pre id="diagnostics" hidden></pre>
+  <button id="diagnostic" class="link" hidden>풀이 파일에서 오류 위치 열기</button>
+  <div id="damaged" class="warn" hidden></div>
+  <div id="saveError" class="warn" role="alert" hidden>
+    <div id="errorText"></div>
+    <div class="row"><button id="retry">다시 저장</button><button id="copyProblem">사본으로 저장</button><button id="discard">다시 불러오기</button></div>
+  </div>
+  <main id="editor" hidden>
+    <div id="chooser" class="field">
+      <label for="problems">문제</label><select id="problems"></select>
+      <button class="icon" title="문제 이름 변경" aria-label="문제 이름 변경" id="renameProblem">✎</button>
+    </div>
+    <div id="options" hidden>
+      <div class="field">
+        <label for="mode">비교</label>
+        <select id="mode">
+          <option value="normal">일반</option>
+          <option value="strict">엄격</option>
+          <option value="tokens">토큰</option>
+          <option value="numeric">실수</option>
+        </select>
+      </div>
+      <div id="tolerances" class="pair" hidden>
+        <label>절대 오차<input id="absolute" type="text" inputmode="decimal" spellcheck="false"></label>
+        <label>상대 오차<input id="relative" type="text" inputmode="decimal" spellcheck="false"></label>
+      </div>
+      <div id="toleranceError" class="warn" hidden>오차에는 0 이상의 유한한 숫자를 입력하세요.</div>
+    </div>
+    <div class="field target">
+      <span>대상</span>
+      <button class="link clip mono" id="open">풀이 파일 열기</button>
+    </div>
+    <div id="blocked" class="muted" hidden></div>
+    <div id="empty" hidden>
+      <strong id="emptyTitle"></strong>
+      <p id="emptyBody"></p>
+      <button class="primary wide" id="first">＋ 새 문제</button>
+    </div>
+    <section id="examples" hidden>
+      <div class="pair" id="run">
+        <button id="all" class="primary">▶　전체 실행</button>
+        <button id="one">선택 실행</button>
+      </div>
+      <div id="progress" class="row" hidden>
+        <strong id="running" role="status"></strong>
+        <button id="stop" class="danger">■ 중지</button>
+      </div>
+      <div class="row section">
+        <strong>예제 <span id="count" class="muted"></span></strong>
+        <span id="saving" class="muted"></span>
+        <button class="link" id="add">＋ 추가</button>
+      </div>
+      <div id="cases" aria-label="예제 목록"></div>
+      <button id="firstCase" class="wide" hidden>＋ 예제 추가</button>
+      <div id="detail" hidden>
+        <div class="row tools">
+          <label for="stdin"><strong>입력</strong></label>
+          <button class="link" id="duplicate">복제</button>
+          <button class="link" id="renameCase">이름 변경</button>
+          <button class="link danger" id="removeCase">삭제</button>
+        </div>
+        <textarea id="stdin" rows="2" aria-label="예제 입력" placeholder="입력을 붙여넣으세요" spellcheck="false" wrap="off"></textarea>
+        <div class="row check">
+          <label><input id="compare" type="checkbox"> 기대 출력과 비교</label>
+          <button class="link" id="line" title="선택한 예제의 기대 출력 줄바꿈 형식"></button>
+        </div>
+        <textarea id="expected" rows="2" aria-label="기대 출력" placeholder="기대 출력" spellcheck="false" wrap="off"></textarea>
+        <section id="result" hidden>
+          <div class="row"><strong>실제 출력</strong><small id="duration"></small><b id="outcome"></b></div>
+          <pre id="stdout" tabindex="0"></pre>
+          <div id="truncated" class="warn" hidden>출력 한도를 넘겨 일부만 표시합니다.</div>
+          <div id="difference" hidden>
+            <strong id="position"></strong>
+            <div class="diff"><span>기대</span><code id="left"></code></div>
+            <div class="diff"><span>실제</span><code id="right"></code></div>
+            <div id="numericError"></div>
+          </div>
+          <div class="row">
+            <span id="exit" class="muted"></span>
+            <button class="link" id="copyOutput">출력 복사</button>
+            <button class="link" id="diff" title="기대 출력과 실제 출력 원문을 비교합니다">크게 비교</button>
+          </div>
+          <div id="stderrWrap" hidden><strong>표준 오류</strong><pre id="stderr" tabindex="0"></pre></div>
+        </section>
+      </div>
+      <footer id="summary" role="status"></footer>
+    </section>
+  </main>
+  <section id="manager" hidden>
+    <div class="row">
+      <strong id="libraryCount"></strong>
+      <button class="link" id="reload">새로 고침</button>
+      <button id="back">돌아가기</button>
+    </div>
+    <input type="search" id="search" placeholder="문제 이름 검색" aria-label="문제 이름 검색">
+    <label class="check"><input id="selectAll" type="checkbox"> 검색 결과 모두 선택</label>
+    <div id="matches"></div>
+    <div class="row"><span id="checked"></span><button class="danger" id="removeSelected">선택 삭제</button></div>
+    <button id="clear" class="danger wide"></button>
+  </section>
+  <dialog id="modal" aria-labelledby="dialogTitle">
+    <form id="form">
+      <strong id="dialogTitle"></strong>
+      <p id="description"></p>
+      <input id="name" maxlength="500" autocomplete="off" aria-label="이름">
+      <ul id="targets"></ul>
+      <div class="row"><button type="button" id="cancel">취소</button><button type="submit" id="accept"></button></div>
+    </form>
+  </dialog>
+  <script nonce="__NONCE__" src="__JS__"></script>
+</body>
+</html>

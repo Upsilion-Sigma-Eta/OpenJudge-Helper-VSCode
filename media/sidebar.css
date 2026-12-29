@@ -1,0 +1,108 @@
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+:root {
+  --line:var(--vscode-sideBarSectionHeader-border,var(--vscode-widget-border,#80808045));
+  --hint:var(--vscode-descriptionForeground);
+  --link:var(--vscode-textLink-foreground);
+  --bad:var(--vscode-errorForeground);
+  --ok:var(--vscode-testing-iconPassed,#389e69);
+  --fill:var(--vscode-input-background);
+  --border:var(--vscode-input-border,transparent);
+}
+body {
+  color:var(--vscode-sideBar-foreground,var(--vscode-foreground));
+  font:var(--vscode-font-size)/1.45 var(--vscode-font-family);
+  padding:0 11px 12px;
+  margin:0;
+  min-width:150px;
+  overflow-wrap:anywhere;
+}
+strong,b { font-weight:600; }
+p { margin:6px 0 12px; }
+button,select,input,textarea { color:inherit; font:inherit; }
+button,select,input[type=checkbox],label:has(input[type=checkbox]) { cursor:pointer; }
+button,input,select,textarea {
+  border-radius:3px; border:1px solid var(--border);
+  min-width:0; padding:4px 7px;
+}
+select,input:not([type=checkbox]),textarea {
+  width:100%; background:var(--fill); color:var(--vscode-input-foreground);
+}
+select { background-color:var(--vscode-dropdown-background); color:var(--vscode-dropdown-foreground); }
+input[type=checkbox] { margin:0 3px 0 0; vertical-align:-2px; accent-color:var(--vscode-button-background); }
+button { background:var(--vscode-button-secondaryBackground); color:var(--vscode-button-secondaryForeground); }
+button:hover:enabled { background:var(--vscode-button-secondaryHoverBackground); }
+button:disabled { opacity:.48; cursor:default; }
+button.primary { background:var(--vscode-button-background);color:var(--vscode-button-foreground); }
+button.primary:hover:enabled { background:var(--vscode-button-hoverBackground); }
+button.link,button.icon { background:transparent;color:var(--link);padding:2px 1px;border-color:transparent; }
+button.link:hover:enabled,button.icon:hover:enabled { background:transparent; text-decoration:underline; }
+button.icon { padding:0 3px;font-size:1.15em; }
+button.danger,.warn,.bad,#stderr,#diagnostics { color:var(--bad); }
+.ok { color:var(--ok); }
+.working { color:var(--link); }
+:focus-visible,textarea:focus,select:focus,input:focus { outline:1px solid var(--vscode-focusBorder);outline-offset:-1px; }
+::placeholder { color:var(--vscode-input-placeholderForeground); }
+.row,.field,.pair { display:flex;gap:8px;align-items:center; }
+.row,.pair { flex-wrap:wrap; }
+.row { margin:5px 0; }
+.row > :first-child { margin-right:auto; }
+.row.tools { padding-top:3px; }
+.field { margin:5px 0; }
+.field>:first-child { width:2.2em;flex-shrink:0; }
+.field select,.field button.clip { flex:1; }
+.pair>* { flex:1 1 95px; }
+.pair label { color:var(--hint); }
+.pair input { margin-top:3px; }
+.wide { width:100%; }
+.brand { font-size:.82em; letter-spacing:1.2px; }
+.clip { white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left; }
+.muted,small,#duration,.target { color:var(--hint); }
+.mono,textarea,pre,code { font-family:var(--vscode-editor-font-family,monospace); }
+#open { color:inherit; }
+#open.missing { color:var(--link); }
+#run,#progress { margin:10px 0; }
+.section,#manager,footer { border-top:1px solid var(--line);padding-top:6px;margin-top:9px; }
+#cases { max-height:28vh; overflow:auto; margin:0 -4px; }
+.case { display:flex;width:100%;color:inherit;border:1px solid transparent;border-radius:0;
+  background:transparent; gap:7px;align-items:center; padding:4px 6px; }
+.case:hover:enabled,.manageItem:hover { background:var(--vscode-list-hoverBackground); }
+.case.active,.case.active:hover:enabled {
+  background:var(--vscode-list-activeSelectionBackground);color:var(--vscode-list-activeSelectionForeground);
+  border-left:2px solid var(--vscode-focusBorder);padding-left:5px;
+}
+.case.active span { color:inherit; }
+.case .clip { flex:1; }
+.case .symbol { width:1.1em; }
+.case small { color:inherit; }
+#saving,small,.muted,#duration,#line { font-size:.91em; }
+#summary { position:sticky;bottom:0;background:var(--vscode-sideBar-background);padding:7px 0;color:var(--hint); }
+textarea { display:block;padding:7px;resize:vertical;line-height:1.4;min-height:45px;tab-size:4; }
+pre { background:var(--vscode-textCodeBlock-background);border:1px solid var(--line);border-radius:3px;
+  padding:7px 8px;max-height:240px;min-height:34px;overflow:auto;white-space:pre;margin:6px 0; }
+#stdout:empty::before {content:'빈 출력';color:var(--hint);}
+#result {margin-top:8px;}
+#difference { padding:5px 0; }
+.diff { display:flex;gap:8px;margin-top:3px;align-items:baseline; }
+.diff span { flex:none;color:var(--hint); }
+.diff code { white-space:pre-wrap; overflow-wrap:anywhere;min-width:0; }
+mark { background:var(--vscode-diffEditor-insertedTextBackground,#2ca94352); color:inherit;outline:1px solid var(--ok); }
+#right mark { background:var(--vscode-diffEditor-removedTextBackground,#f0505055);outline-color:var(--bad); }
+#notice,.warn,#empty { margin:8px 0; padding:8px;border-left:2px solid var(--link);background:var(--vscode-textBlockQuote-background);white-space:pre-wrap; }
+.warn { border-color:var(--bad); }
+#empty { margin-top:14px;white-space:normal; }
+#manager .check { display:block;margin:12px 0; }
+.manageItem { display:flex;align-items:center;gap:5px;border-bottom:1px solid var(--line);padding:7px 0; }
+.manageItem .title { text-align:left;flex:1;display:grid;gap:2px;background:none;color:inherit; }
+.manageItem .title:hover { background:none; color:var(--link); }
+.manageItem small { font-size:.9em; }
+#clear { background:none;border:1px dashed var(--line);margin-top:16px; }
+dialog { width:calc(100% - 16px);max-width:440px;max-height:95vh;overflow:auto;padding:14px;background:var(--vscode-editorWidget-background,var(--vscode-sideBar-background));color:inherit;border:1px solid var(--line);border-radius:5px; }
+dialog::backdrop { background:#0006; }
+dialog .row { margin:14px 0 0; }
+#targets { padding-left:20px;overflow:auto;max-height:40vh; }
+#description { white-space:pre-line; }
+#targets:empty,#description:empty {display:none;}
+#name { margin-top:10px; }
+@media(max-width:238px) { .brand {display:none;} header.row {justify-content:space-between;} .row,.pair {gap:5px;} .case small {display:none;} }
+@media(forced-colors:active) { button,textarea,input,select {border-color:ButtonText;} }
